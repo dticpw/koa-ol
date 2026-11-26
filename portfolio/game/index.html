@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>曹锐 · 游戏开发作品集</title>
+<meta name="description" content="曹锐的游戏开发作品集：联机卡牌服务端、Godot 3D 塔防、3D 海岛经营、像素渲染 RPG 等。">
+<meta name="theme-color" content="#0b0f1a">
+<meta property="og:title" content="曹锐 · 游戏开发作品集">
+<meta property="og:description" content="联机服务端 · 主玩法 · 3D 经营 · 像素渲染 RPG">
+<meta property="og:image" content="assets/td-level3.webp">
+<style>
+:root{
+  --bg:#0b0f1a; --bg2:#111827; --panel:#151c2c; --line:#2a3550; --ink:#e8ecf4; --dim:#9aa6bf; --mute:#66728c;
+  --gold:#f5c04a; --teal:#4fe0c0; --rose:#ff7a8a; --sky:#7cc4ff; --lime:#b6e86a; --violet:#b69cff;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"SFMono-Regular",Menlo,monospace;
+  --sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:16px/1.75 var(--sans);overflow-x:hidden}
+img,video{display:block;max-width:100%}
+a{color:inherit}
+.mono{font-family:var(--mono);letter-spacing:.08em}
+.wrap{width:min(1180px,100% - 40px);margin:0 auto}
+
+/* scanline + vignette atmosphere */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
+
+/* ---------- HUD frame ---------- */
+.frame{position:relative;border:1px solid var(--line);background:linear-gradient(180deg,rgba(21,28,44,.92),rgba(14,19,31,.92))}
+.frame::before,.frame::after{content:"";position:absolute;width:14px;height:14px;border:2px solid var(--acc,var(--gold));pointer-events:none}
+.frame::before{left:-2px;top:-2px;border-right:0;border-bottom:0}
+.frame::after{right:-2px;bottom:-2px;border-left:0;border-top:0}
+
+/* ---------- top bar ---------- */
+.topbar{position:fixed;inset:0 0 auto 0;z-index:40;display:flex;align-items:center;gap:18px;padding:10px 20px;
+  background:rgba(11,15,26,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid rgba(42,53,80,.6);
+  transform:translateY(-100%);transition:transform .3s}
+.topbar.show{transform:none}
+.topbar .who{font-weight:700;white-space:nowrap}
+.topbar .who small{color:var(--gold);font:12px var(--mono);margin-left:8px}
+.topbar nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.topbar nav::-webkit-scrollbar{display:none}
+.topbar nav a{font:12px var(--mono);color:var(--dim);text-decoration:none;padding:4px 9px;border:1px solid transparent;white-space:nowrap}
+.topbar nav a:hover,.topbar nav a.on{color:var(--ink);border-color:var(--line);background:var(--panel)}
+
+/* ---------- title screen ---------- */
+.title{position:relative;min-height:100svh;display:grid;place-items:center;overflow:hidden;isolation:isolate}
+.title .bg{position:absolute;inset:-4%;z-index:-2}
+.title .bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;animation:fade 30s infinite;filter:saturate(1.05) brightness(.62)}
+.title .bg img:nth-child(2){animation-delay:6s}.title .bg img:nth-child(3){animation-delay:12s}
+.title .bg img:nth-child(4){animation-delay:18s}.title .bg img:nth-child(5){animation-delay:24s}
+@keyframes fade{0%{opacity:0;transform:scale(1.06)}4%,20%{opacity:1}24%,100%{opacity:0;transform:scale(1)}}
+.title::after{content:"";position:absolute;inset:0;z-index:-1;
+  background:radial-gradient(ellipse at 50% 45%,rgba(11,15,26,.25),rgba(11,15,26,.86) 70%),linear-gradient(180deg,transparent 60%,var(--bg))}
+.title-inner{text-align:center;padding:90px 20px 60px}
+.kicker{font:13px var(--mono);letter-spacing:.32em;color:var(--gold)}
+.title h1{font-size:clamp(44px,9vw,104px);line-height:1.05;font-weight:800;letter-spacing:.04em;margin:18px 0 10px;
+  text-shadow:0 0 0 #000,4px 4px 0 rgba(0,0,0,.5),0 0 40px rgba(245,192,74,.25)}
+.title h1 span{display:block;font-size:.36em;letter-spacing:.42em;font-weight:600;color:var(--ink);opacity:.9;margin-top:14px}
+.title .lead{margin-top:22px!important;color:#c9d2e3;max-width:640px;margin:0 auto;font-size:17px}
+.start{display:inline-flex;align-items:center;gap:12px;margin-top:38px;padding:14px 30px;font:700 15px var(--mono);letter-spacing:.3em;
+  color:var(--bg);background:var(--gold);text-decoration:none;box-shadow:5px 5px 0 rgba(0,0,0,.55);transition:transform .15s,box-shadow .15s}
+.start:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 rgba(0,0,0,.55)}
+.start i{animation:blink 1.1s steps(1) infinite;font-style:normal}
+@keyframes blink{50%{opacity:0}}
+.profile{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:56px auto 0;max-width:820px;text-align:left}
+.profile div{padding:14px 18px;border-right:1px solid var(--line)}
+.profile div:last-child{border-right:0}
+.profile b{display:block;font:700 26px var(--mono);color:var(--gold);letter-spacing:0}
+.profile small{color:var(--dim);font-size:13px}
+.scrollhint{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font:11px var(--mono);color:var(--mute);letter-spacing:.3em}
+
+/* ---------- section heads ---------- */
+section{padding:88px 0 0}
+.sh{display:flex;align-items:baseline;gap:16px;margin-bottom:28px;flex-wrap:wrap}
+.sh .no{font:13px var(--mono);color:var(--acc,var(--gold));letter-spacing:.25em}
+.sh h2{font-size:clamp(26px,3.6vw,36px);line-height:1.2}
+.sh p{color:var(--dim);flex-basis:100%;max-width:760px}
+
+/* ---------- player card / match table ---------- */
+.card-me{display:grid;grid-template-columns:1.1fr 1.4fr;gap:24px}
+.card-me .frame{padding:26px 28px}
+.stat-row{display:grid;grid-template-columns:88px 1fr;gap:10px;align-items:center;margin:10px 0;font-size:14px}
+.stat-row span:first-child{color:var(--dim);font:12px var(--mono)}
+.bar{height:10px;background:#0b0f1a;border:1px solid var(--line);position:relative}
+.bar i{position:absolute;inset:1px auto 1px 1px;background:var(--acc,var(--gold))}
+.me-name{font-size:28px;font-weight:800}
+.me-sub{color:var(--dim);font-size:14px;margin:4px 0 18px}
+.match{width:100%;border-collapse:collapse;font-size:14.5px}
+.match th{font:12px var(--mono);color:var(--mute);text-align:left;padding:0 10px 10px;letter-spacing:.12em;font-weight:400}
+.match td{padding:11px 10px;border-top:1px solid var(--line);vertical-align:top}
+.match td:first-child{color:var(--gold);white-space:nowrap}
+.match a{color:var(--ink);text-decoration:none;border-bottom:1px dashed var(--mute)}
+.match a:hover{border-color:var(--gold)}
+
+/* ---------- stage select ---------- */
+.stages{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.stage-card{display:block;text-decoration:none;--acc:var(--c);transition:transform .2s}
+.stage-card:hover{transform:translateY(-4px)}
+.stage-card .thumb{aspect-ratio:16/10;overflow:hidden;border-bottom:1px solid var(--line);position:relative}
+.stage-card .thumb img{width:100%;height:100%;object-fit:cover;transition:transform .5s}
+.stage-card:hover .thumb img{transform:scale(1.05)}
+.stage-card .lv{position:absolute;left:10px;top:10px;font:700 11px var(--mono);letter-spacing:.2em;background:var(--c);color:#0b0f1a;padding:3px 8px}
+.stage-card .live{position:absolute;right:10px;top:10px;font:11px var(--mono);background:rgba(11,15,26,.85);color:var(--teal);padding:3px 8px;border:1px solid var(--teal)}
+.stage-card .meta{padding:14px 16px 16px}
+.stage-card h3{font-size:18px}
+.stage-card p{color:var(--dim);font-size:13.5px;line-height:1.6;margin-top:4px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tag{font:11px var(--mono);letter-spacing:.04em;padding:2px 7px;border:1px solid var(--line);color:var(--dim);background:#0e1422}
+.tag.k{border-color:var(--acc,var(--gold));color:var(--acc,var(--gold))}
+
+/* ---------- stage detail ---------- */
+.stage{--acc:var(--c)}
+.stage .head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.stage .head .no{font:13px var(--mono);color:var(--c);letter-spacing:.25em}
+.stage .head h2{font-size:clamp(28px,4vw,42px);line-height:1.15;margin-top:6px}
+.stage .head h2 small{font-size:.45em;color:var(--dim);font-weight:400;margin-left:12px;letter-spacing:.06em}
+.stage .one{color:#c9d2e3;margin-top:8px;max-width:720px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;font:700 13px var(--mono);letter-spacing:.12em;text-decoration:none;
+  border:1px solid var(--c);color:var(--c);background:rgba(0,0,0,.25);transition:background .15s,color .15s}
+.btn:hover,.btn.solid{background:var(--c);color:#0b0f1a}
+.btn.solid:hover{filter:brightness(1.1)}
+.gallery{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:auto auto;gap:12px;margin-bottom:22px}
+.gallery>*:first-child{grid-row:span 2}
+.gallery>.shot:not(:first-child){aspect-ratio:16/10}
+.gallery>.shot:first-child{min-height:0}
+.gallery.duo{grid-template-columns:1fr 1fr}
+.gallery.duo>.shot{grid-row:auto;aspect-ratio:16/10}
+.gallery.duo img{object-position:top}
+.gallery.single{grid-template-columns:1fr}
+.gallery.single>*:first-child{grid-row:auto}
+.shot{position:relative;overflow:hidden;border:1px solid var(--line);background:#000;cursor:zoom-in}
+.shot img,.shot video{width:100%;height:100%;object-fit:cover}
+.shot figcaption{position:absolute;left:0;right:0;bottom:0;padding:22px 12px 8px;font-size:12.5px;color:#dfe6f2;
+  background:linear-gradient(transparent,rgba(5,8,14,.88))}
+.shot.vid{cursor:default}
+.shot.vid figcaption{pointer-events:none}
+.brief{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+.brief .frame{padding:22px 24px}
+.brief h4{font:12px var(--mono);letter-spacing:.24em;color:var(--c);margin-bottom:12px;font-weight:400}
+.brief ul{list-style:none}
+.brief li{position:relative;padding-left:18px;margin:7px 0;font-size:14.5px;line-height:1.65}
+.brief li::before{content:"▸";position:absolute;left:0;color:var(--c)}
+.brief li b{color:var(--ink)}
+.brief li em{font-style:normal;color:var(--dim)}
+.ach{display:grid;gap:10px}
+.ach div{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline;padding:10px 12px;background:#0e1422;border-left:3px solid var(--c)}
+.ach b{font:700 22px var(--mono);color:var(--c);letter-spacing:0;white-space:nowrap}
+.ach span{font-size:13.5px;line-height:1.5}
+.ach small{grid-column:1/-1;color:var(--mute);font-size:12px;line-height:1.45}
+.note{margin-top:14px;font-size:13px;color:var(--mute);line-height:1.6}
+.note b{color:var(--dim);font-weight:600}
+
+/* ---------- extras ---------- */
+.extras{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.extras .frame{overflow:hidden}
+.extras .frame>img{aspect-ratio:16/9;width:100%;object-fit:cover;border-bottom:1px solid var(--line);cursor:zoom-in}
+.extras .body{padding:16px 20px 20px}
+.extras h3{font-size:18px}
+.extras p{color:var(--dim);font-size:14px;margin-top:6px}
+
+/* ---------- workflow ---------- */
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:0;counter-reset:f}
+.flow div{padding:20px 20px 22px;border:1px solid var(--line);margin-left:-1px;background:var(--panel);position:relative}
+.flow div::before{counter-increment:f;content:"0" counter(f);font:700 12px var(--mono);color:var(--violet);letter-spacing:.2em}
+.flow h4{font-size:17px;margin:6px 0 6px}
+.flow p{font-size:13.5px;color:var(--dim);line-height:1.65}
+.honest{margin-top:18px;padding:18px 22px;--acc:var(--violet)}
+.honest p{font-size:14.5px;color:#c9d2e3}
+
+footer{margin-top:100px;padding:40px 0 60px;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+footer .row{display:flex;justify-content:space-between;gap:30px;flex-wrap:wrap}
+footer h3{color:var(--ink);font-size:20px;margin-bottom:6px}
+footer a{color:var(--gold)}
+footer .fine{margin-top:26px;font-size:12px;color:var(--mute);line-height:1.7}
+
+/* lightbox */
+.lb{position:fixed;inset:0;z-index:60;background:rgba(5,8,14,.94);display:none;place-items:center;padding:20px;cursor:zoom-out}
+.lb.open{display:grid}
+.lb img{max-height:92vh;max-width:96vw;border:1px solid var(--line)}
+
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .6s,transform .6s}
+.reveal.in{opacity:1;transform:none}
+
+@media (max-width:900px){
+  .card-me,.brief,.extras{grid-template-columns:1fr}
+  .stages{grid-template-columns:1fr 1fr}
+  .flow{grid-template-columns:1fr 1fr}
+  .gallery{grid-template-columns:1fr 1fr}
+  .gallery>*:first-child{grid-column:1/-1;grid-row:auto}
+}
+@media (max-width:600px){
+  .gallery.duo{grid-template-columns:1fr}
+  body{font-size:15px}
+  .wrap{width:calc(100% - 28px)}
+  .profile{grid-template-columns:1fr 1fr}
+  .profile div:nth-child(2){border-right:0}
+  .profile div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .stages{grid-template-columns:1fr}
+  .flow{grid-template-columns:1fr}
+  .flow div{margin:-1px 0 0}
+  .match td:first-child{white-space:normal}
+  .topbar .who small{display:none}
+  section{padding-top:64px}
+  .brief .frame{padding:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  .title .bg img:first-child{opacity:1}
+  .reveal{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar" id="topbar">
+  <div class="who">曹锐<small>GAME DEV PORTFOLIO</small></div>
+  <nav>
+    <a href="#ace21">01 联机服务端</a>
+    <a href="#defense">02 塔防</a>
+    <a href="#sora">03 海岛经营</a>
+    <a href="#shanhe">04 像素RPG</a>
+    <a href="#rts">05 RTS</a>
+    <a href="#afterglow">06 射击</a>
+    <a href="#workflow">开发方式</a>
+  </nav>
+</header>
+
+<!-- ============ TITLE ============ -->
+<header class="title">
+  <div class="bg" aria-hidden="true">
+    <img src="assets/td-level3.webp" alt="">
+    <img src="assets/rts-scenic.webp" alt="">
+    <img src="assets/sora-cove.webp" alt="">
+    <img src="assets/ace-round.webp" alt="">
+    <img src="assets/afterglow.webp" alt="">
+  </div>
+  <div class="title-inner">
+    <div class="kicker mono">GAME DEVELOPMENT PORTFOLIO · 2026</div>
+    <h1>曹 锐<span>游戏开发作品集</span></h1>
+    <p class="lead">作品覆盖联机服务端、Godot 3D 主玩法、模拟经营和渲染管线。<br>两款已上线，可以直接在浏览器里试玩。</p>
+    <a class="start" href="#select"><i>▶</i> PRESS START</a>
+    <div class="profile frame">
+      <div><b>6+1</b><small>个游戏项目</small></div>
+      <div><b>2</b><small>款在线可玩</small></div>
+      <div><b>≈4万</b><small>行游戏源码与工具</small></div>
+      <div><b>4</b><small>套技术栈</small></div>
+    </div>
+  </div>
+  <div class="scrollhint">SCROLL ▾</div>
+</header>
+
+<main class="wrap">
+
+<!-- ============ PLAYER ============ -->
+<section id="player" class="reveal">
+  <div class="sh"><span class="no">PLAYER DATA</span><h2>玩家档案</h2></div>
+  <div class="card-me">
+    <div class="frame">
+      <div class="me-name">曹锐</div>
+      <div class="me-sub">江南大学 · 计算机科学与技术 · 硕士（2026 届）</div>
+      <div class="mono" style="font-size:11px;color:var(--mute);margin-bottom:4px">SKILL TREE · 自评</div>
+      <div class="stat-row"><span>SERVER</span><div class="bar" style="--acc:var(--teal)"><i style="width:78%"></i></div></div>
+      <div class="stat-row"><span>GAMEPLAY</span><div class="bar" style="--acc:var(--rose)"><i style="width:82%"></i></div></div>
+      <div class="stat-row"><span>3D / RENDER</span><div class="bar" style="--acc:var(--sky)"><i style="width:72%"></i></div></div>
+      <div class="stat-row"><span>FRONTEND</span><div class="bar" style="--acc:var(--lime)"><i style="width:85%"></i></div></div>
+      <div class="stat-row"><span>AI WORKFLOW</span><div class="bar" style="--acc:var(--violet)"><i style="width:92%"></i></div></div>
+      <div class="tags" style="margin-top:18px">
+        <span class="tag">Godot 4 / GDScript</span><span class="tag">Node.js</span><span class="tag">Python</span>
+        <span class="tag">Three.js</span><span class="tag">Canvas 2D</span><span class="tag">Blender</span><span class="tag">Linux 运维</span>
+      </div>
+    </div>
+    <div class="frame">
+      <h4 class="mono" style="font-size:12px;color:var(--gold);letter-spacing:.24em;font-weight:400;margin-bottom:10px">QUEST MATCH · 岗位要求对照</h4>
+      <table class="match">
+        <tr><th>岗位要求</th><th>对应作品与证据</th></tr>
+        <tr><td>游戏服务器开发</td><td><a href="#ace21">王牌21点</a>：服务端裁定的多桌联机，有幂等请求、断线重连、超时离座和沙箱部署</td></tr>
+        <tr><td>主玩法开发</td><td><a href="#defense">花庭守御</a>：五关塔防，含波次、建造、升级、技能、集结和存档</td></tr>
+        <tr><td>3D / 模拟经营</td><td><a href="#sora">空屿</a>：采集、加工、建造、买卖和岛屿解锁的完整循环</td></tr>
+        <tr><td>3D ARPG 美术表现</td><td><a href="#shanhe">山河未名</a>：3D 场景加像素渲染管线、昼夜光照和遮挡轮廓</td></tr>
+        <tr><td>性能与稳定性</td><td>帧时间实测、拖尾渲染优化约 8 倍、发布前做哈希核对和回读验证</td></tr>
+        <tr><td>Vibe coding</td><td><a href="#workflow">开发方式</a>：我负责设计、拆任务和验收，AI Agent 负责实现，全过程有记录</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ STAGE SELECT ============ -->
+<section id="select" class="reveal">
+  <div class="sh"><span class="no">STAGE SELECT</span><h2>关卡选择</h2><p>每一关对应一个作品。带 <span style="color:var(--teal)">● LIVE</span> 的已经上线，点开就能玩；其余是本地 Godot 工程，用实机截图和录像展示。</p></div>
+  <div class="stages">
+    <a class="stage-card frame" href="#ace21" style="--c:var(--gold)">
+      <div class="thumb"><img src="assets/ace-round.webp" alt="王牌21点联机牌桌" loading="lazy"><span class="lv">STAGE 01</span><span class="live">● LIVE</span></div>
+      <div class="meta"><h3>王牌21点 · 联机卡牌</h3><p>Node 权威服务端、固定桌联机、AI 对手</p><div class="tags"><span class="tag k">服务端</span><span class="tag">Node.js</span><span class="tag">Python</span></div></div>
+    </a>
+    <a class="stage-card frame" href="#defense" style="--c:var(--rose)">
+      <div class="thumb"><img src="assets/td-level1.webp" alt="花庭守御第一关" loading="lazy"><span class="lv">STAGE 02</span></div>
+      <div class="meta"><h3>幻想乡 · 花庭守御</h3><p>Godot 3D 塔防，五关战役</p><div class="tags"><span class="tag k">主玩法</span><span class="tag">Godot 4.7</span><span class="tag">同人</span></div></div>
+    </a>
+    <a class="stage-card frame" href="#sora" style="--c:var(--sky)">
+      <div class="thumb"><img src="assets/sora-overall.webp" alt="空屿海岛" loading="lazy"><span class="lv">STAGE 03</span></div>
+      <div class="meta"><h3>空屿 · Sorashima</h3><p>3D 海岛采集经营，自写水体着色器</p><div class="tags"><span class="tag k">模拟经营</span><span class="tag">Godot 4.7</span><span class="tag">Shader</span></div></div>
+    </a>
+    <a class="stage-card frame" href="#shanhe" style="--c:#e0b673">
+      <div class="thumb"><img src="assets/shanhe-poster.webp" alt="山河未名" loading="lazy"><span class="lv">STAGE 04</span></div>
+      <div class="meta"><h3>山河未名 · 像素 RPG</h3><p>3D 箱庭加像素渲染，技术小样阶段</p><div class="tags"><span class="tag k">渲染管线</span><span class="tag">Godot 4.7</span><span class="tag">原创</span></div></div>
+    </a>
+    <a class="stage-card frame" href="#rts" style="--c:var(--lime)">
+      <div class="thumb"><img src="assets/rts-scenic.webp" alt="东方RTS山麓庭园" loading="lazy"><span class="lv">STAGE 05</span></div>
+      <div class="meta"><h3>山麓庭园 · RTS 原型</h3><p>栅格 A*、群体阵型与避让</p><div class="tags"><span class="tag k">寻路</span><span class="tag">Godot 4.7</span><span class="tag">同人</span></div></div>
+    </a>
+    <a class="stage-card frame" href="#afterglow" style="--c:var(--teal)">
+      <div class="thumb"><img src="assets/afterglow.webp" alt="Afterglow 太空射击" loading="lazy"><span class="lv">STAGE 06</span><span class="live">● LIVE</span></div>
+      <div class="meta"><h3>Afterglow · 太空生存</h3><p>零依赖 Canvas 2D 射击，做过性能优化</p><div class="tags"><span class="tag k">性能</span><span class="tag">Canvas 2D</span><span class="tag">原创</span></div></div>
+    </a>
+  </div>
+</section>
+
+<!-- ============ 01 ACE 21 ============ -->
+<section id="ace21" class="stage reveal" style="--c:var(--gold)">
+  <div class="head">
+    <div>
+      <div class="no">STAGE 01 · 服务端 · 已上线</div>
+      <h2>王牌21点<small>ACE TWENTY-ONE</small></h2>
+      <p class="one">浏览器卡牌对战。在 21 点的基础上加入「王牌」技能卡、自组牌组和生命值结算。支持单人挑战 AI，也可以进固定桌双人联机。同一套服务端还承载德州扑克牌桌和象棋座位。</p>
+    </div>
+    <div class="btns">
+      <a class="btn solid" href="https://koa-ol.com/games/ace-21/lobby/" target="_blank" rel="noopener">▶ 联机大厅</a>
+      <a class="btn" href="https://koa-ol.com/games/ace-21/" target="_blank" rel="noopener">▶ 单人挑战</a>
+    </div>
+  </div>
+  <div class="gallery duo">
+    <figure class="shot"><img src="assets/ace-round.webp" alt="双人联机牌桌" loading="lazy"><figcaption>公网双人联机实测：开牌结算，右侧是牌局日志</figcaption></figure>
+    <figure class="shot"><img src="assets/ace-library.webp" alt="卡牌图鉴与组牌" loading="lazy"><figcaption>卡牌图鉴与自组牌组</figcaption></figure>
+  </div>
+  <div class="brief">
+    <div class="frame">
+      <h4>MISSION BRIEF · 服务端设计</h4>
+      <ul>
+        <li><b>权威服务器</b>：抽牌、结算全在服务端完成。私牌只发给本人，客户端不能传入牌堆，从源头杜绝作弊。</li>
+        <li><b>请求协议</b>：每次操作都带上 <code>revision</code> 和 <code>requestId</code>，服务端先校验版本再做幂等去重。只有服务端明确没执行的版本冲突才重试一次，结果不明时不自动重放，避免同一个动作执行两次。</li>
+        <li><b>身份凭证</b>：入座时下发随机 Bearer 凭证，服务端只存它的 SHA-256 摘要。</li>
+        <li><b>房间生命周期</b>：最先入座的人是房主，离开后按入座顺序交接；2 分钟没有心跳就自动离座；德州每次行动限时 30 秒；闲置 10 分钟释放座位。</li>
+        <li><b>持久化与重启</b>：牌桌状态原子写入 JSON；进程重启后，给现有座位 2 分钟的重连宽限；按 IP 限流。</li>
+        <li><b>部署</b>：VPS 上用 systemd 运行，专用低权限账号、系统只读、内存上限 256MB；前面用 Caddy 反向代理；通过 <code>releases/</code> 加软链接原子切换版本，可以随时回退。</li>
+        <li><b>玩法侧</b>：AI 对手有专属牌和难度权重；22 种王牌卡；30 张自组牌组，牌力上限 128。</li>
+      </ul>
+    </div>
+    <div class="ach">
+      <div><b>0.46s</b><span>v1.0.5 上线时，从停服到健康检查恢复的耗时</span></div>
+      <div><b>194</b><span>个发布文件逐一做哈希核对，并在公网回读验证</span></div>
+      <div><b>74+3</b><span>项 Node 自动化测试，加 3 项 Python 牌型回归</span><small>另有 AI 对手各 100 场的模拟对局，以及双浏览器联机回归</small></div>
+      <div><b>3 类</b><span>游戏共用一套牌桌服务：21点、德州扑克、象棋座位，共 12 张固定桌</span></div>
+    </div>
+  </div>
+  <p class="note"><b>技术栈</b>：原生 ES Module 前端；Node 22 后端，无第三方依赖；德州牌型核心用 Python 标准库实现，通过 JSON bridge 调用。牌面插画由 AI 生成，提示词全部存档。<br><b>还没做</b>：服务是单实例，没有异机备份；没在真机 Safari 上测过；手机专项布局和新手引导待做。</p>
+</section>
+
+<!-- ============ 02 DEFENSE ============ -->
+<section id="defense" class="stage reveal" style="--c:var(--rose)">
+  <div class="head">
+    <div>
+      <div class="no">STAGE 02 · 主玩法 · Godot 4.7</div>
+      <h2>幻想乡 · 花庭守御<small>TOUHOU FAN GAME</small></h2>
+      <p class="one">3D 场景加 2D 立绘的塔防，东方 Project 同人作品。共五关：博丽参道、魔法森林、山麓溪桥、河口海湾、云海群岛。玩家修建角色的住所来防守路线，还可以升级、选技能路线、拖旗指挥人偶集结。</p>
+    </div>
+    <div class="btns"><span class="btn" style="cursor:default">本地 Godot 工程 · 下方为实机截图</span></div>
+  </div>
+  <div class="gallery">
+    <figure class="shot"><img src="assets/td-level3.webp" alt="山麓溪桥关" loading="lazy"><figcaption>第三关山麓溪桥：建筑射程、技能树提示、桥头站位</figcaption></figure>
+    <figure class="shot"><img src="assets/td-level1.webp" alt="博丽参道关" loading="lazy"><figcaption>第一关：升级与资源不足的提示</figcaption></figure>
+    <figure class="shot"><img src="assets/td-complete.webp" alt="守御成功" loading="lazy"><figcaption>通关结算与自由试玩</figcaption></figure>
+  </div>
+  <div class="brief">
+    <div class="frame">
+      <h4>MISSION BRIEF · 玩法系统</h4>
+      <ul>
+        <li><b>战斗模拟</b>：独立的固定步长模拟层（<code>simulation.gd</code>）和表现层分开。特效由模拟驱动，所以暂停时会完全冻结，2 倍速时也保持同步。</li>
+        <li><b>数据驱动关卡</b>：五关的路径、波次和经济都从 <code>data/levels</code> 读取。路径校验会逐边检查脚下余量，保证敌人走在可站立的岛面上。</li>
+        <li><b>系统清单</b>：每关 6 波；建造和出售；建筑升级加路线技能树；4 名可入住角色；人偶集结、拦截、召回；全场被动；4 类敌人；灵力经济；选关与连续通关存档。</li>
+        <li><b>交互反馈</b>：旋转虚线射程圈、选中角标、拖旗时提示合法位置、技能冷却进度。</li>
+        <li><b>场景</b>：Blender 建模导出 GLB；地形和海浪用着色器实现。</li>
+      </ul>
+    </div>
+    <div class="ach">
+      <div><b>52,035</b><span>个实测帧间隔全部 ≤ 16.67ms，P95 最高 4.03ms</span><small>RTX 4060 Laptop · Godot 4.7.2 Compatibility · 双分辨率四视角场景预览</small></div>
+      <div><b>16,129</b><span>条断言零失败：真实鼠标驱动的三关完整流程</span><small>包括失败重试、建造、集结、技能释放、连续通关和重启读档</small></div>
+      <div><b>8.5K</b><span>行 GDScript 游戏逻辑（54 个脚本），另有 5.9K 行测试</span></div>
+    </div>
+  </div>
+  <p class="note"><b>说明</b>：这是东方 Project 的非商业同人练习，角色版权归原作者所有。帧时间数据来自场景预览视角，不是满屏敌人的压力测试。五关整合版还在最终验收中。</p>
+</section>
+
+<!-- ============ 03 SORASHIMA ============ -->
+<section id="sora" class="stage reveal" style="--c:var(--sky)">
+  <div class="head">
+    <div>
+      <div class="no">STAGE 03 · 模拟经营 · Godot 4.7 Forward+</div>
+      <h2>空屿<small>SORASHIMA</small></h2>
+      <p class="one">原创 3D 海岛采集经营游戏。核心循环是：砍树采石，用熔炉烧砖炼铁，再建市场卖货，攒钱买下新岛，过桥继续开采。</p>
+    </div>
+    <div class="btns"><span class="btn" style="cursor:default">本地 Godot 工程 · 下方为实机录像</span></div>
+  </div>
+  <div class="gallery">
+    <figure class="shot vid"><video src="assets/sora-walk.mp4" poster="assets/sora-pool.webp" controls muted playsinline preload="none"></video><figcaption>实机录像：从出生点走到林间浅池（8 秒）</figcaption></figure>
+    <figure class="shot"><img src="assets/sora-overall.webp" alt="经营主岛" loading="lazy"><figcaption>经营主岛：资源栏、工具、体力、建造</figcaption></figure>
+    <figure class="shot"><img src="assets/sora-cove.webp" alt="海湾" loading="lazy"><figcaption>按深度变色的海水和浅滩</figcaption></figure>
+  </div>
+  <div class="brief">
+    <div class="frame">
+      <h4>MISSION BRIEF · 经营系统与渲染</h4>
+      <ul>
+        <li><b>经济循环</b>：采集消耗体力（树 3 击、石 3 击、铁矿 4 击），资源 35 秒后再生；熔炉加工（石→砖 3 秒，矿+木→铁锭 4 秒）；5 种商品分别定价出售；买岛解锁新区域。</li>
+        <li><b>建造</b>：2×2 网格放置，带目标引导。</li>
+        <li><b>存档</b>：状态变化后延迟写入，同时每 10 秒和退出时各写一次，只保留一份当前存档。</li>
+        <li><b>水体渲染</b>：按 0.5m 采样海床生成深度纹理，水色从青绿渐变到深蓝；屏幕空间深度折射。</li>
+        <li><b>氛围效果</b>：云影在地面、草和石头上统一平移；风吹草；瀑布；浅水白沫；树冠会对人物做遮挡处理。</li>
+      </ul>
+    </div>
+    <div class="ach">
+      <div><b>26</b><span>个自写着色器，约 740 行</span></div>
+      <div><b>~1.5ms</b><span>视口 GPU 中位耗时，绘制调用中位数约 328</span><small>1440×900 · VSync 关 · 花粉特效开/关各测 360 帧</small></div>
+      <div><b>77+68</b><span>项自动化检查：经营流程 77 项，展示馆 68 项</span></div>
+    </div>
+  </div>
+  <p class="note"><b>范围</b>：一期只做了采集、加工、建造、交易的闭环，农作、技能和联网都不在一期范围内。另有一个 11 座岛的开放展示馆，用来检验场景表现。</p>
+</section>
+
+<!-- ============ 04 SHANHE ============ -->
+<section id="shanhe" class="stage reveal" style="--c:#e0b673">
+  <div class="head">
+    <div>
+      <div class="no">STAGE 04 · 渲染管线 · 技术小样</div>
+      <h2>山河未名<small>3D DIORAMA × PIXEL RPG</small></h2>
+      <p class="one">原创世界观的 RPG：先用 3D 搭场景，再渲染成像素画风。目前完成的是序章切片，可以在主角家乡顺泉村里走一圈，有对话、事件、昼夜变化和遮挡轮廓。</p>
+    </div>
+    <div class="btns"><a class="btn solid" href="#shanhe-film" onclick="document.getElementById('shanhe-film').play()">▶ 56 秒阶段短片</a></div>
+  </div>
+  <div class="gallery">
+    <figure class="shot vid"><video id="shanhe-film" src="assets/shanhe-film.mp4" poster="assets/shanhe-poster.webp" controls playsinline preload="none"></video><figcaption>阶段短片：一座家院的美术迭代（56 秒，约 18MB）</figcaption></figure>
+    <figure class="shot"><img src="assets/shanhe-walk.gif" alt="雨生实机移动" loading="lazy"><figcaption>像素角色实机移动</figcaption></figure>
+    <figure class="shot"><img src="assets/shanhe-runtime.webp" alt="昼夜、近景与遮挡轮廓" loading="lazy"><figcaption>实机对照：白天、夜晚、近景和遮挡轮廓</figcaption></figure>
+  </div>
+  <div class="brief">
+    <div class="frame">
+      <h4>MISSION BRIEF · 像素渲染管线</h4>
+      <ul>
+        <li><b>低分辨率渲染</b>：画面先以 640×360（每米 32 像素）渲染，再用最近邻放大，保证像素网格稳定、不闪烁。</li>
+        <li><b>固定机位</b>：正交相机，俯角 35°、偏角 25°；贴图按世界空间采样，避免像素随相机滑动。</li>
+        <li><b>角色管线</b>：AI 原画缩到 96×96 画布、站高 70px，锁定 32 色，然后逐帧修正动作。</li>
+        <li><b>光照与遮挡</b>：像素光照、灯笼光源、角色被遮挡时显示轮廓。</li>
+        <li><b>工程管理</b>：42 份任务单，从规格、实现、独立审查到返工都有记录。</li>
+      </ul>
+    </div>
+    <div class="ach">
+      <div><b>29</b><span>个着色器，约 786 行</span></div>
+      <div><b>14.7K</b><span>行 GDScript、Shader 和工具代码</span></div>
+      <div><b>42</b><span>份任务单，在 AI 协作流程下推进</span></div>
+    </div>
+  </div>
+  <p class="note"><b>如实说明</b>：这个项目还在设计和技术小样阶段，战斗、成长等玩法系统还没实现。放在这里，是为了展示 3D 美术表现和渲染方案的能力，这一点和 3D ARPG 项目最相关。</p>
+</section>
+
+<!-- ============ 05 RTS ============ -->
+<section id="rts" class="stage reveal" style="--c:var(--lime)">
+  <div class="head">
+    <div>
+      <div class="no">STAGE 05 · 寻路与操控 · Godot 4.7</div>
+      <h2>山麓庭园 · RTS 原型<small>TOUHOU FAN PROTOTYPE</small></h2>
+      <p class="one">RTS 的操控和寻路底层：点选、框选 12 个单位，右键整队移动，自动绕开障碍；支持两种镜头和旋转；单位高度、选择框投影、右键拾取都会贴合起伏地形。</p>
+    </div>
+  </div>
+  <div class="gallery duo">
+    <figure class="shot"><img src="assets/rts-scenic.webp" alt="山麓庭园全景" loading="lazy"><figcaption>山麓地形与博丽神社</figcaption></figure>
+    <figure class="shot"><img src="assets/rts-march.webp" alt="群体行军" loading="lazy"><figcaption>12 个单位的群体移动命令</figcaption></figure>
+  </div>
+  <div class="brief">
+    <div class="frame">
+      <h4>MISSION BRIEF · 寻路</h4>
+      <ul>
+        <li><b>确定性 A*</b>：57×37 的 1 米栅格，按单位半径检查障碍和地图边界，对连续移动的线段做采样，禁止斜穿障碍拐角。</li>
+        <li><b>群体移动</b>：给每个单位分配唯一的阵型槽位，加上交通侧偏、局部分离，卡住时重新规划路线。</li>
+      </ul>
+    </div>
+    <div class="ach">
+      <div><b>24/24</b><span>条规则测试通过，另有 5 组拥堵回归和 9 组路线回归</span></div>
+    </div>
+  </div>
+  <p class="note"><b>范围</b>：经济、生产、战斗和敌方 AI 还没做。这个原型只验证操控和寻路。</p>
+</section>
+
+<!-- ============ 06 AFTERGLOW ============ -->
+<section id="afterglow" class="stage reveal" style="--c:var(--teal)">
+  <div class="head">
+    <div>
+      <div class="no">STAGE 06 · 性能优化 · 已上线</div>
+      <h2>Afterglow · 余晖航线<small>SPACE SURVIVAL</small></h2>
+      <p class="one">浏览器太空生存射击。星空、行星、飞船、拖尾和粒子都由代码绘制，没有依赖，也不需要构建。可以用鼠标、键盘或触屏摇杆驾驶，有冲刺无敌、波次升级和旗舰弹幕。</p>
+    </div>
+    <div class="btns"><a class="btn solid" href="https://koa-ol.com/games/afterglow/" target="_blank" rel="noopener">▶ 在线试玩</a><a class="btn" href="https://github.com/dticpw/afterglow" target="_blank" rel="noopener">GitHub</a></div>
+  </div>
+  <div class="gallery single">
+    <figure class="shot"><img src="assets/afterglow.webp" alt="Afterglow 战斗画面" loading="lazy"><figcaption>旗舰战：环形弹幕与流光拖尾</figcaption></figure>
+  </div>
+  <div class="brief">
+    <div class="frame">
+      <h4>MISSION BRIEF · 一次性能排查</h4>
+      <ul>
+        <li><b>问题</b>：拖尾一多，游戏就明显卡顿。</li>
+        <li><b>定位</b>：每帧大约有 80 次 <code>shadowBlur</code> 调用，这是 Canvas 2D 里开销很大的操作。</li>
+        <li><b>修复</b>：把发光拖尾改成多层半透明线条叠加，视觉效果基本不变。</li>
+        <li><b>验证</b>：在固定场景（60 个拖尾点、1440×900）下，修复前后各采样帧间隔对比。</li>
+      </ul>
+    </div>
+    <div class="ach">
+      <div><b>69→8ms</b><span>平均帧间隔，提升约 8 倍</span></div>
+      <div><b>200→6ms</b><span>P90 帧间隔</span><small>固定测试场景下的数据</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ EXTRA ============ -->
+<section id="extra" class="reveal">
+  <div class="sh"><span class="no">EXTRA STAGE</span><h2>隐藏关卡 · 场景与工具</h2></div>
+  <div class="extras">
+    <div class="frame" style="--acc:var(--rose)">
+      <img src="assets/sakura-street.webp" alt="樱花车站" loading="lazy">
+      <div class="body"><h3>樱花车站 · Three.js 漫游场景</h3><p>三渲二风格的小镇车站，可以第一人称漫游。所有模型都由代码程序化生成，没有外部模型和贴图。几何体按材质和 40m 网格分块合并，以减少绘制调用；描边是自写的后处理，用深度差和 1/z 拉普拉斯检测轮廓；道口的遮断杆有动画，铃声是合成音效。</p><div class="tags"><span class="tag">Three.js r170</span><span class="tag">程序化建模</span><span class="tag">后处理</span></div></div>
+    </div>
+    <div class="frame" style="--acc:var(--lime)">
+      <img src="assets/xiangqi.webp" alt="象棋辅助" loading="lazy" style="object-position:top">
+      <div class="body"><h3>象棋辅助 · 名著棋谱库</h3><p>已上线的中国象棋辅助工具，收录古典名谱 1035 局，可以按作品筛选和检索，桌面和手机都做了适配。体现的是前端与工具开发能力。</p><div class="tags"><span class="tag">原生 JS</span><span class="tag">已上线</span></div><div class="btns" style="margin-top:12px;--c:var(--lime)"><a class="btn" href="https://koa-ol.com/games/xiangqi/assist/" target="_blank" rel="noopener">▶ 打开</a></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WORKFLOW ============ -->
+<section id="workflow" class="reveal" style="--acc:var(--violet)">
+  <div class="sh"><span class="no" style="color:var(--violet)">HOW I PLAY</span><h2>开发方式 · AI 协作工程</h2>
+    <p>这些项目都是我主导、AI Agent 参与实现的。我把 vibe coding 当成一套需要管理的工程流程：AI 的产出必须经过验证才算数。</p></div>
+  <div class="flow">
+    <div><h4>定目标与规格</h4><p>我决定玩法、范围和验收标准，并写成任务单，让执行方不依赖对话上下文也能完成。</p></div>
+    <div><h4>派发与实现</h4><p>我搭了一个多 Agent 中控（MA4），把任务派给 Codex、Claude Code 等去执行，各自在独立的文件范围或工作区里干活。</p></div>
+    <div><h4>独立审查</h4><p>由另一个 Agent 或我自己复核，不让实现方自己给自己验收。审查发现问题就返工再测。</p></div>
+    <div><h4>实测留证</h4><p>用真实鼠标流程、帧时间采样、哈希核对和公网回读来验收，失败和未完成的部分如实记录。</p></div>
+  </div>
+  <div class="frame honest">
+    <p>我的核心能力是<b>把模糊需求拆成可以验证的任务，判断 AI 的产出对不对，并把问题追到根因</b>。比如上面 Afterglow 的卡顿定位、Ace 21 的幂等协议设计、塔防模拟层和表现层的分离。这也是我理解的「独立诊断和处理问题的能力」。</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="row">
+      <div><h3>CONTINUE?</h3><p>谢谢查看。欢迎联系我进一步沟通，也可以在面试时现场演示本地工程。</p></div>
+      <div><p>邮箱：<a href="mailto:dt_icpw@163.com">dt_icpw@163.com</a><br>GitHub：<a href="https://github.com/dticpw" target="_blank" rel="noopener">github.com/dticpw</a><br>个人站：<a href="https://koa-ol.com/" target="_blank" rel="noopener">koa-ol.com</a></p></div>
+    </div>
+    <p class="fine">「花庭守御」和「山麓庭园」是以东方 Project（上海爱丽丝幻乐团）为题材的非商业同人练习作品，相关角色与设定版权归原作者所有。其余作品为原创。<br>页面中的性能和测试数据都来自各项目的实测记录，并注明了测试条件，不代表所有设备上的表现。</p>
+  </div>
+</footer>
+
+<div class="lb" id="lb"><img alt=""></div>
+
+<script>
+// top bar after title + active section
+const tb=document.getElementById('topbar'),title=document.querySelector('.title');
+const links=[...document.querySelectorAll('.topbar nav a')];
+addEventListener('scroll',()=>{tb.classList.toggle('show',scrollY>title.offsetHeight*.6)},{passive:true});
+const io=new IntersectionObserver(es=>es.forEach(e=>{
+  if(e.isIntersecting){e.target.classList.add('in');
+    const id=e.target.id;links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id));}
+}),{rootMargin:'-30% 0px -50% 0px'});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+// fallback reveal for elements already in view
+const io2=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in')}),{threshold:.05});
+document.querySelectorAll('.reveal').forEach(el=>io2.observe(el));
+// lightbox
+const lb=document.getElementById('lb'),lbi=lb.querySelector('img');
+document.addEventListener('click',e=>{
+  const im=e.target.closest('.shot:not(.vid) img, .extras .frame>img');
+  if(im){lbi.src=im.currentSrc||im.src;lbi.alt=im.alt;lb.classList.add('open');}
+});
+lb.addEventListener('click',()=>lb.classList.remove('open'));
+addEventListener('keydown',e=>{if(e.key==='Escape')lb.classList.remove('open')});
+</script>
+</body>
+</html>
